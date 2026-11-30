@@ -16,3 +16,7 @@ node_modules/
 __pycache__/
 .venv/
 venv/
+dist/
+scripts/.validate.mjs
+*.local
+.DS_Store

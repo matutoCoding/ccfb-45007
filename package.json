@@ -1,0 +1,32 @@
+{
+  "name": "flexo-proof-system",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "validate-model": "esbuild scripts/validate-model.ts --bundle --format=esm --platform=node --outfile=scripts/.validate.mjs && node scripts/.validate.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:e2e:cpu": "node tests/e2e-cpu.mjs"
+  },
+  "dependencies": {
+    "idb": "^8.0.0",
+    "jszip": "^3.10.1",
+    "pdfjs-dist": "^4.10.38",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "zustand": "^4.5.5"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "@webgpu/types": "^0.1.51",
+    "esbuild": "^0.24.0",
+    "playwright": "^1.65.1",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}
