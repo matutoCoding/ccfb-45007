@@ -18,7 +18,7 @@ import { Badge, Metric, Segmented, Slider } from '../components/primitives';
 import { ChannelTabs } from '../components/ChannelTabs';
 import { ToneCurveChart, CurveLegend } from '../components/ToneCurveChart';
 import { compensateChannel, measureChannel, syncPlates } from '../../sim/service';
-import { buildLutFromModel, gainModelFor, maxResidualPct, targetLabel, MEASURE_TONES, targetTone } from '../../sim/physics';
+import { buildLutFromModel, gainModelFor, maxResidualPct, targetLabel, MEASURE_TONES, targetTone, forwardTone } from '../../sim/physics';
 import type { FlexoEngine } from '../../gpu/engine';
 import { saveJob } from '../../db/store';
 
@@ -396,7 +396,7 @@ export function CurvePage({ engine }: { engine: FlexoEngine | null }) {
                     <tr>
                       <th>色版</th>
                       <th>加网</th>
-                      <th className="num">峰值扩大</th>
+                      <th className="num">50% 扩大（模型）</th>
                       <th className="num">补偿前 50%</th>
                       <th className="num">补偿后残差</th>
                       <th>状态</th>
@@ -407,6 +407,7 @@ export function CurvePage({ engine }: { engine: FlexoEngine | null }) {
                     {job.channels.map((c) => {
                       const cu = c.compensation;
                       const g = gainModelFor(c, job.substrate, job.press);
+                      const modelGain50 = (forwardTone(0.5, g) - 0.5) * 100;
                       return (
                         <tr key={c.id}>
                           <td>
@@ -418,7 +419,7 @@ export function CurvePage({ engine }: { engine: FlexoEngine | null }) {
                           <td className="mono dim" style={{ fontSize: 10.5 }}>
                             {c.screening.kind.toUpperCase()} {c.screening.lpi}lpi {c.screening.kind === 'am' ? `${c.screening.angleDeg}°` : ''}
                           </td>
-                          <td className="num mono">+{(g.gmax * 100).toFixed(1)}%</td>
+                          <td className="num mono">+{modelGain50.toFixed(1)}%</td>
                           <td className="num mono" style={{ color: 'var(--accent)' }}>
                             {cu ? `+${cu.rawGain50.toFixed(1)}%` : '—'}
                           </td>

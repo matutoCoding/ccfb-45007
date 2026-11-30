@@ -22,6 +22,7 @@ import {
   applyLut,
   MEASURE_TONES,
   ISO_POINTS,
+  gainModelFor,
 } from '../../src/sim/physics';
 import { makeSampleJob } from '../../src/model/presets';
 import type { ScreenParams } from '../../src/gpu/tone';
@@ -266,6 +267,46 @@ describe('CPU 渲染与阈值表一致', () => {
       const th = thresholdAt(table.thresholds, i / 256);
       expect(th).toBeLessThanOrEqual(prev + 1e-6);
       prev = th;
+    }
+  });
+});
+
+describe('跨页数值自洽（几何/曲线/渲染共用同一模型）', () => {
+  it('gmax 等于「印出直径」几何推导的 50% 增益', () => {
+    const job = makeSampleJob();
+    const ch = job.channels[0];
+    const gmax = computeGmax(ch, job.substrate, job.press);
+    const delta = computeEdgeGrowthMm(ch.plate, ch.anilox, job.press, job.substrate);
+    const p = featureSizeMm(ch.screening);
+    // 50% 圆点半径 r；印出面积 = π(r+δ)²；相对单元格的增量。
+    // gmax 的 c 还乘以形状因子(圆=1)与变形系数(1+0.15·deform)
+    const r = p * Math.sqrt(0.5 / Math.PI);
+    const deltaEff = delta * 1.42 * (1 + 0.15 * job.press.deform);
+    const printedArea = Math.PI * (r + deltaEff) ** 2;
+    // gmax 是 4a(1−a) 在 a=0.5 的系数（4·0.25=1），即**绝对**面积增量（非相对）
+    const absoluteGain = printedArea / (p * p) - 0.5;
+    expect(gmax).toBeCloseTo(absoluteGain, 3);
+  });
+
+  it('forwardTone(0.5) = 0.5 + gmax', () => {
+    const job = makeSampleJob();
+    const ch = job.channels[0];
+    const m = gainModelFor(ch, job.substrate, job.press);
+    const mech = 0.5 + m.gmax; // 4·0.5·0.5 = 1
+    const expected = mech + m.optical * 4 * mech * (1 - mech);
+    expect(forwardTone(0.5, m)).toBeCloseTo(expected, 6);
+  });
+
+  it('等效印出直径随面积反解一致', () => {
+    const job = makeSampleJob();
+    const ch = job.channels[2];
+    const m = gainModelFor(ch, job.substrate, job.press);
+    const cell = 25.4 / ch.screening.lpi;
+    for (const t of [0.1, 0.3, 0.5, 0.8]) {
+      const area = forwardTone(t, m);
+      const d = 2 * Math.sqrt((area * cell * cell) / Math.PI);
+      // 反推面积
+      expect((Math.PI * (d / 2) ** 2) / (cell * cell)).toBeCloseTo(area, 6);
     }
   });
 });

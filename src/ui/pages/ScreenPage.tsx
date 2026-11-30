@@ -4,8 +4,8 @@ import type { ChannelConfig, ScreenKind, ScreeningConfig, SpotShape, TargetKind 
 import { useApp, updateJob, patchChannel, setPage, toast } from '../../state/store';
 import { Slider, Field, Segmented, Badge, Metric, Switch } from '../components/primitives';
 import { ChannelTabs } from '../components/ChannelTabs';
-import { coverageCPU, buildToneTable, softEdges, cellSizeMm, dotDiameterMm, SHAPE_LABELS } from '../../gpu/tone';
-import { computeEdgeGrowthMm, featureSizeMm, gainModelFor, targetLabel, targetTone, forwardTone } from '../../sim/physics';
+import { coverageCPU, buildToneTable, softEdges, cellSizeMm, SHAPE_LABELS } from '../../gpu/tone';
+import { computeEdgeGrowthMm, featureSizeMm, gainModelFor, targetLabel, targetTone, forwardTone, type GainModel } from '../../sim/physics';
 import { round } from '../../lib/math';
 import { spotChannel } from '../../model/presets';
 
@@ -292,7 +292,7 @@ export function ScreenPage() {
                     <span className="card-title">网点面积 → 印出直径</span>
                   </div>
                   <div className="card-body">
-                    <DiameterTable channel={ch} delta={delta} />
+                    <DiameterTable channel={ch} model={m} />
                   </div>
                 </div>
                 <div className="card">
@@ -429,35 +429,36 @@ function SpotPattern({ channel, delta }: { channel: ChannelConfig; delta: number
 }
 
 /** 直径表 */
-function DiameterTable({ channel, delta }: { channel: ChannelConfig; delta: number }) {
+function DiameterTable({ channel, model }: { channel: ChannelConfig; model: GainModel }) {
   const s = channel.screening;
+  const cell = cellSizeMm(s.lpi);
   const rows = [0.05, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95];
   return (
     <table className="table">
       <thead>
         <tr>
           <th>网点</th>
-          <th className="num">设计 (mm)</th>
-          <th className="num">印出 (mm)</th>
-          <th className="num">面积增大</th>
+          <th className="num">设计面积</th>
+          <th className="num">印出面积</th>
+          <th className="num">面积增量</th>
         </tr>
       </thead>
       <tbody>
         {rows.map((t) => {
-          const d0 = dotDiameterMm(t, s.lpi);
-          const d1 = d0 + delta * 2;
-          const a0 = Math.PI * (d0 / 2) ** 2;
-          const a1 = Math.PI * (d1 / 2) ** 2;
-          const pct = ((a1 - a0) / a0) * 100;
+          // 与打样模型同一前向响应：用印出面积反推等效直径
+          const printed = forwardTone(t, model);
+          const eqArea = printed * cell * cell;
+          const d1 = 2 * Math.sqrt(eqArea / Math.PI);
+          const pct = (printed - t) * 100; // 绝对百分点，与「扩大预测」一致
           return (
             <tr key={t}>
               <td className="mono">{Math.round(t * 100)}%</td>
-              <td className="num mono">{d0.toFixed(3)}</td>
+              <td className="num mono">{(t * 100).toFixed(0)}%</td>
               <td className="num mono" style={{ color: 'var(--accent)' }}>
-                {d1.toFixed(3)}
+                {(printed * 100).toFixed(1)}%
               </td>
-              <td className="num mono" style={{ color: pct > 100 ? 'var(--red)' : 'var(--amber)' }}>
-                +{pct.toFixed(0)}%
+              <td className="num mono" style={{ color: pct > 14 ? 'var(--red)' : 'var(--amber)' }}>
+                +{pct.toFixed(1)}pt
               </td>
             </tr>
           );

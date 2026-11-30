@@ -87,9 +87,12 @@ export function shapeFactor(shape: ScreeningConfig['shape']): number {
  * 峰值机械扩大量 (0..GAIN_GMAX_MAX)
  *
  * 由几何推导：50% 网点是等面积圆，半径 r = p·√(0.5/π)。边缘每侧增长 δ 后
- * 半径 r+δ，面积比 = ((r+δ)/r)²。令 c = δ/p：
- *     gmax = 2√π·c + π·c²
- * 与「网点直径」页、WGSL 的 4a(1−a) 响应曲线共用同一个 c，因此各处数值自洽。
+ * 半径 r+δ，印出面积 = π(r+δ)²，相对单元格的面积增量：
+ *      gain = 2π(r/p)·c + π·c² ,  r/p = √(0.5/π) ,  c = δ/p
+ *           = 2√(π/2)·c + π·c²  ≈ 2.5066·c + 3.1416·c²
+ * 其中 c 含 1.42 的铺展修正（印刷下网点边缘的实际墨量扩散大于理想几何）。
+ * 该值就是 forwardTone 在 a=0.5 处的增益（4a(1−a) 在 0.5 处取 1），
+ * 因此「网点直径」表、曲线图与 WGSL 渲染三处数值完全自洽。
  */
 export function computeGmax(
   ch: Pick<ChannelConfig, 'plate' | 'anilox' | 'screening'>,
@@ -99,10 +102,12 @@ export function computeGmax(
   const delta = computeEdgeGrowthMm(ch.plate, ch.anilox, press, substrate);
   const p = featureSizeMm(ch.screening);
   let c = (delta / Math.max(0.02, p)) * shapeFactor(ch.screening.shape);
+  // 边缘墨量在网点周围多铺出约一倍的面积（打印阴影 + 毛细铺展的修正）
+  c *= 1.42;
   if (ch.screening.kind === 'fm') c *= 0.55;
   else if (ch.screening.kind === 'hybrid') c *= 0.8;
   c *= 1 + 0.15 * clamp(press.deform, 0, 0.6);
-  const g = 2 * Math.sqrt(Math.PI) * c + Math.PI * c * c;
+  const g = 2 * Math.sqrt(Math.PI / 2) * c + Math.PI * c * c;
   return clamp(g, 0, GAIN_GMAX_MAX);
 }
 

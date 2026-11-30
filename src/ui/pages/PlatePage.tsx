@@ -4,7 +4,7 @@ import type { ChannelConfig } from '../../model/types';
 import { useApp, updateJob, patchChannel, setPage, toast } from '../../state/store';
 import { Slider, Field, Segmented, NumberInput, Badge, Metric } from '../components/primitives';
 import { PLATE_LABELS, PLATE_PRESETS, ANILOX_LABELS, ANILOX_PRESETS, SUBSTRATE_PRESETS } from '../../model/presets';
-import { computeEdgeGrowthMm, computeGmax, featureSizeMm, gainModelFor, inkDensityFactor } from '../../sim/physics';
+import { computeEdgeGrowthMm, featureSizeMm, gainModelFor, inkDensityFactor, forwardTone, type GainModel } from '../../sim/physics';
 import { aniloxCellGeometry, cellSizeMm, dotDiameterMm } from '../../gpu/tone';
 import { ChannelTabs } from '../components/ChannelTabs';
 import { round } from '../../lib/math';
@@ -416,7 +416,7 @@ export function PlatePage() {
               <span className="card-sub">按当前版材/网纹辊/压力，网点边缘每侧增长 {(delta * 1000).toFixed(1)}µm</span>
             </div>
             <div className="card-body">
-              <DotScale channel={ch} deltaMm={delta} />
+              <DotScale channel={ch} model={m} />
             </div>
           </div>
 
@@ -434,8 +434,8 @@ export function PlatePage() {
   );
 }
 
-/** 网点尺寸标尺：显示 10/25/50/75/90% 的实际印出直径 */
-function DotScale({ channel, deltaMm }: { channel: ChannelConfig; deltaMm: number }) {
+/** 网点尺寸标尺：显示 10/25/50/75/90% 的实际印出直径（与打样模型一致） */
+function DotScale({ channel, model }: { channel: ChannelConfig; model: GainModel }) {
   const tones = [0.1, 0.25, 0.5, 0.75, 0.9];
   const lpi = channel.screening.lpi;
   const cell = cellSizeMm(lpi);
@@ -445,22 +445,31 @@ function DotScale({ channel, deltaMm }: { channel: ChannelConfig; deltaMm: numbe
     <div className="row gap-16" style={{ alignItems: 'flex-end', flexWrap: 'wrap' }}>
       {tones.map((t) => {
         const designD = dotDiameterMm(t, lpi) * scale;
-        const printedD = designD + deltaMm * 2 * scale;
+        const printedArea = forwardTone(t, model);
+        const printedD = 2 * Math.sqrt((printedArea * cell * cell) / Math.PI) * scale;
         return (
           <div key={t} className="col center gap-6">
             <svg width={104} height={104} style={{ background: 'var(--bg-0)', borderRadius: 5, border: '1px solid var(--line-1)' }}>
-              <rect x={(104 - cell * scale) / 2} y={(104 - cell * scale) / 2} width={cell * scale} height={cell * scale} fill="none" stroke="var(--line-2)" strokeDasharray="2 2" />
-              {/* 印出（含扩大） */}
-              <circle cx={52} cy={52} r={Math.min(52, printedD / 2)} fill="rgba(255,138,61,.24)" stroke="var(--accent)" strokeWidth={1} />
-              {/* 设计 */}
-              <circle cx={52} cy={52} r={Math.min(52, designD / 2)} fill="rgba(255,255,255,.55)" />
+              <rect
+                x={(104 - cell * scale) / 2}
+                y={(104 - cell * scale) / 2}
+                width={cell * scale}
+                height={cell * scale}
+                fill="none"
+                stroke="var(--line-2)"
+                strokeDasharray="2 2"
+              />
+              {/* 印出（含扩大）：实心橙 */}
+              <circle cx={52} cy={52} r={Math.min(50, printedD / 2)} fill="rgba(255,138,61,.85)" />
+              {/* 设计：实心浅色 */}
+              <circle cx={52} cy={52} r={Math.min(50, designD / 2)} fill="#f3efe6" />
             </svg>
             <div className="col center" style={{ gap: 0 }}>
               <span className="mono" style={{ fontSize: 11 }}>
                 {Math.round(t * 100)}%
               </span>
               <span style={{ fontSize: 9, color: 'var(--fg-3)' }}>
-                {dotDiameterMm(t, lpi).toFixed(3)} → {(dotDiameterMm(t, lpi) + deltaMm * 2).toFixed(3)} mm
+                {dotDiameterMm(t, lpi).toFixed(3)} → {(2 * Math.sqrt((forwardTone(t, model) * cell * cell) / Math.PI)).toFixed(3)} mm
               </span>
             </div>
           </div>
